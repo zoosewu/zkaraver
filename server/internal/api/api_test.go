@@ -27,6 +27,7 @@ import (
 	"zkaraver/internal/keys"
 	"zkaraver/internal/library"
 	"zkaraver/internal/room"
+	"zkaraver/internal/update"
 )
 
 type env struct {
@@ -75,7 +76,7 @@ func setup(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := New(cfg, d, lib, rooms, keys.New(filepath.Join(cfg.DataDir, "keycache"), cfg.MediaDir, lib), fstest.MapFS{"index.html": {Data: []byte("<html>spa</html>")}})
+	s, err := New(cfg, d, lib, rooms, keys.New(filepath.Join(cfg.DataDir, "keycache"), cfg.MediaDir, lib), update.New(d, "1.0.0", "http://127.0.0.1:1/latest.json"), fstest.MapFS{"index.html": {Data: []byte("<html>spa</html>")}})
 	if err != nil {
 		t.Fatal(err)
 	}

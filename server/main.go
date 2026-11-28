@@ -19,6 +19,7 @@ import (
 	"zkaraver/internal/keys"
 	"zkaraver/internal/library"
 	"zkaraver/internal/room"
+	"zkaraver/internal/update"
 	"zkaraver/web"
 )
 
@@ -59,7 +60,8 @@ func main() {
 	}
 
 	rooms.SetKeys(keyR)
-	srv, err := api.New(cfg, database, lib, rooms, keyR, web.FS())
+	upd := update.New(database, version, update.ManifestURL)
+	srv, err := api.New(cfg, database, lib, rooms, keyR, upd, web.FS())
 	if err != nil {
 		log.Fatalf("api: %v", err)
 	}
@@ -68,6 +70,7 @@ func main() {
 	defer stop()
 	go rooms.RunIdleSweeper(ctx)
 	keyR.Start(ctx, rooms.QueuedSongs, rooms.KeysReady)
+	go upd.Run(ctx)
 
 	httpServer := &http.Server{
 		Addr:              cfg.Listen,

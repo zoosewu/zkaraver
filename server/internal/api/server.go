@@ -19,6 +19,7 @@ import (
 	"zkaraver/internal/keys"
 	"zkaraver/internal/library"
 	"zkaraver/internal/room"
+	"zkaraver/internal/update"
 )
 
 type Server struct {
@@ -32,6 +33,7 @@ type Server struct {
 	qr     sync.Map // room id -> PNG bytes
 	tv     *tvPairing
 	keys   *keys.Renderer
+	upd    *update.Checker
 }
 
 func init() {
@@ -43,12 +45,12 @@ func init() {
 	}
 }
 
-func New(cfg *config.Config, d *sql.DB, lib *library.Library, rooms *room.Manager, keyR *keys.Renderer, static fs.FS) (*Server, error) {
+func New(cfg *config.Config, d *sql.DB, lib *library.Library, rooms *room.Manager, keyR *keys.Renderer, upd *update.Checker, static fs.FS) (*Server, error) {
 	secret, err := loadSecret(d)
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cfg: cfg, db: d, lib: lib, rooms: rooms, static: static, secret: secret, tv: newTVPairing(), keys: keyR}, nil
+	return &Server{cfg: cfg, db: d, lib: lib, rooms: rooms, static: static, secret: secret, tv: newTVPairing(), keys: keyR, upd: upd}, nil
 }
 
 func (s *Server) Handler() http.Handler {
@@ -102,6 +104,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/rooms/{id}/players/kick", s.admin(s.handleKickPlayer))
 	mux.HandleFunc("GET /api/admin/library", s.admin(s.handleLibraryStatus))
 	mux.HandleFunc("POST /api/admin/library/scan", s.admin(s.handleScan))
+	mux.HandleFunc("GET /api/admin/update", s.admin(s.handleUpdateStatus))
+	mux.HandleFunc("POST /api/admin/update/check", s.admin(s.handleUpdateCheck))
+	mux.HandleFunc("PUT /api/admin/update", s.admin(s.handleUpdateSettings))
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeErr(w, room.ErrNotFound) })
 	mux.Handle("/", s.spa())

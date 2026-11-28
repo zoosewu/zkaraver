@@ -94,3 +94,46 @@ test('admin: seek and speed buttons drive the room', async ({ browser }) => {
   await page.locator('.panel .action', { hasText: '升 key' }).click()
   await expect(page.locator('.admin-room .now .badge', { hasText: 'Key +1' })).toBeVisible()
 })
+
+test('admin: about, update check, and the new-version banner', async ({ browser }) => {
+  const { page, cookie } = await adminPage(browser)
+  await page.goto('/admin')
+  const about = page.locator('section.about')
+  await expect(about).toContainText('zKaraver')
+  await expect(about.getByRole('link', { name: '原始碼' })).toHaveAttribute('href', 'https://github.com/zoosewu/zkaraver')
+  await expect(about.getByRole('link', { name: '授權 AGPL-3.0' })).toBeVisible()
+
+  // A manual check reaches GitHub or fails; either way it ends with a status line.
+  await about.getByRole('button', { name: '檢查更新' }).click()
+  await expect(about.locator('.status')).toContainText(/無法檢查更新|開發版|已是最新版|有新版本/, { timeout: 20_000 })
+
+  // Automatic checks can be turned off, and that is kept on the server.
+  const auto = about.getByRole('checkbox', { name: '自動檢查更新' })
+  await expect(auto).toBeChecked()
+  await auto.uncheck()
+  await expect
+    .poll(async () => (await (await fetch(`${BASE}/api/admin/update`, { headers: { Cookie: cookie } })).json()).autoCheck)
+    .toBe(false)
+  await auto.check()
+  await expect
+    .poll(async () => (await (await fetch(`${BASE}/api/admin/update`, { headers: { Cookie: cookie } })).json()).autoCheck)
+    .toBe(true)
+
+  // The banner, with a minor release available (status mocked).
+  const status = {
+    current: '0.1.0', latest: '0.2.0', available: true, banner: true, devBuild: false, autoCheck: true,
+    checking: false, failed: false, releaseUrl: 'https://github.com/zoosewu/zkaraver/releases/tag/v0.2.0',
+  }
+  await page.route('**/api/admin/update', (r) => r.fulfill({ json: status }))
+  await page.reload()
+  const banner = page.locator('section.banner')
+  await expect(banner).toContainText('有新版本 v0.2.0')
+  await expect(banner.getByRole('link', { name: '版本說明' })).toHaveAttribute('href', status.releaseUrl)
+  await banner.getByRole('button', { name: '更新' }).click()
+  await expect(banner).toContainText('docker compose pull && docker compose up -d')
+  await banner.getByRole('button', { name: '稍後' }).click()
+  await expect(banner).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('section.about')).toContainText('有新版本 v0.2.0') // About still says so
+  await expect(banner).toHaveCount(0) // "later" lasts for this browser tab
+})

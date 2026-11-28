@@ -675,3 +675,31 @@ func (s *Server) handleFolders(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": folders})
 }
+
+// ---- update check (zoo-release docs/UPDATE.md) ----
+
+func (s *Server) handleUpdateStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.upd.Status())
+}
+
+func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.upd.Check(r.Context()))
+}
+
+func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		AutoCheck *bool `json:"autoCheck"`
+		Skip      bool  `json:"skip"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if body.AutoCheck != nil {
+		s.upd.SetAutoCheck(*body.AutoCheck)
+	}
+	if body.Skip {
+		s.upd.Skip()
+	}
+	writeJSON(w, http.StatusOK, s.upd.Status())
+}

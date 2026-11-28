@@ -2,12 +2,15 @@
   import { onMount } from 'svelte'
   import AdminLogin from '../components/AdminLogin.svelte'
   import AdminRoom from '../components/AdminRoom.svelte'
+  import About from '../components/About.svelte'
+  import UpdateBanner from '../components/UpdateBanner.svelte'
   import { api, errorCode } from '../lib/api'
   import { errorText, t } from '../lib/i18n'
   import { storage } from '../lib/storage'
   import { toast } from '../lib/toast.svelte'
   import { setTheme, themeState } from '../lib/theme.svelte'
   import type { RoomSummary, ScanResult } from '../lib/types'
+  import { loadUpdate } from '../lib/update.svelte'
 
   let phase = $state<'checking' | 'login' | 'ready'>('checking')
   let rooms = $state<RoomSummary[]>([])
@@ -36,6 +39,7 @@
         api<RoomSummary[]>('GET', '/api/admin/rooms'),
         api<typeof library>('GET', '/api/admin/library'),
       ])
+      loadUpdate()
       if (selected && !rooms.some((r) => r.id === selected)) select(null)
     } catch (e) {
       if (errorCode(e) === 'unauthorized') phase = 'login'
@@ -87,6 +91,7 @@
   <AdminLogin onsuccess={ready} />
 {:else}
   <div class="layout" class:has-selection={!!selected}>
+    <UpdateBanner />
     <aside class="sidebar">
       <header class="row">
         <h1>{t('admin.title')}</h1>
@@ -165,6 +170,8 @@
           </ul>
         {/if}
       </section>
+
+      <About />
     </aside>
 
     <main class="detail">
