@@ -32,5 +32,4 @@ jobs:
     uses: zoosewu/zoo-release/.github/workflows/release.yml@v1
     with:
       name: zKaraver
-      publish: false # testing the draft (zoo-release docs/ADOPTION.md A.6); remove after the test
     secrets: inherit
