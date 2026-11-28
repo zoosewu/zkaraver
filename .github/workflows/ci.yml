@@ -3,7 +3,6 @@ name: CI
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -116,16 +115,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # main -> latest + sha-xxxxxxx; tag v1.2.3 -> 1.2.3, 1.2, 1; PRs build only.
+      # main -> edge + sha-xxxxxxx; PRs build only. Releases (latest, 1.2.3, 1.2) come
+      # from release.yml when a v* tag is pushed.
       - id: meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE }}
+          flavor: latest=false
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
+            type=raw,value=edge,enable={{is_default_branch}}
             type=sha
 
       # Default image: with ffmpeg + Rubber Band (key change).
@@ -141,16 +139,14 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # "slim": Alpine without key change. main -> slim; v1.2.3 -> 1.2.3-slim, 1.2-slim, 1-slim.
+      # "slim": Alpine without key change. main -> edge-slim + sha-xxxxxxx-slim.
       - id: meta-slim
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE }}
+          flavor: latest=false
           tags: |
-            type=raw,value=slim,enable={{is_default_branch}}
-            type=semver,pattern={{version}},suffix=-slim
-            type=semver,pattern={{major}}.{{minor}},suffix=-slim
-            type=semver,pattern={{major}},suffix=-slim
+            type=raw,value=edge-slim,enable={{is_default_branch}}
             type=sha,suffix=-slim
 
       - uses: docker/build-push-action@v6

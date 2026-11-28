@@ -1,0 +1,36 @@
+# Release (zoo-release docs/RELEASE.md): push a tag vX.Y.Z on a main commit that passed CI.
+#   images  -> ghcr.io/zoosewu/zkaraver: X.Y.Z, X.Y, latest (ffmpeg + Rubber Band)
+#                                        X.Y.Z-slim, X.Y-slim, slim (Alpine, no key change)
+#   release -> GitHub Release with notes (git-cliff) and latest.json, which the
+#              admin page reads to announce new versions.
+# Pre-releases (vX.Y.Z-rc.1) only get the X.Y.Z-rc.1 tags. Test tags (v0.0.0-test.1)
+# build no images, only the draft Release.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  images:
+    if: ${{ !contains(github.ref_name, '-test') }}
+    uses: zoosewu/zoo-release/.github/workflows/docker-image.yml@v1
+    with:
+      images: >-
+        [
+          {"image": "zkaraver", "target": "full"},
+          {"image": "zkaraver", "target": "slim", "tags": "type=semver,pattern={{version}},suffix=-slim\ntype=semver,pattern={{major}}.{{minor}},suffix=-slim\ntype=raw,value=slim,enable=${{ !contains(github.ref_name, '-') }}"}
+        ]
+
+  release:
+    needs: images
+    if: ${{ !cancelled() && needs.images.result != 'failure' }}
+    uses: zoosewu/zoo-release/.github/workflows/release.yml@v1
+    with:
+      name: zKaraver
+      publish: false # testing the draft (zoo-release docs/ADOPTION.md A.6); remove after the test
+    secrets: inherit
