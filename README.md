@@ -9,7 +9,7 @@
 
 - **點歌頁** `/r/<房間名稱>`：匿名加入（只需暱稱）；依歌曲、歌手或資料夾瀏覽曲庫並搜尋點歌，可依歌手、歌名、最新、熱門排序；我的最愛、看佇列、刪自己的歌、切歌；輪到自己時可暫停、重唱、調音量、切換原唱／伴唱、升降 key、隱藏 QR code
 - **播放頁** `/r/<房間名稱>/player`：不需登入，打開就自動運作；先到先播，後開的排隊遞補。全螢幕播放、螢幕常亮、換歌前 5 秒預告、左上角顯示 QR code 與下一首（大小可在管理頁調整）、待機時顯示大 QR code
-- **管理頁** `/admin`：建立／刪除房間、查看與中斷播放端、播放控制（暫停、重唱、切歌、速度、前後 3 秒、升降 key、原唱）、佇列模式（依點歌順序／輪流制）、調整順序、踢人、每人點歌上限、閒置自動清空、電視 QR code 大小、演唱紀錄、重新掃描曲庫
+- **管理頁** `/admin`：新版本提示、建立／刪除房間、查看與中斷播放端、播放控制（暫停、重唱、切歌、速度、前後 3 秒、升降 key、原唱）、佇列模式（依點歌順序／輪流制）、調整順序、踢人、每人點歌上限、閒置自動清空、電視 QR code 大小、演唱紀錄、重新掃描曲庫
 
 ## 部署
 
@@ -84,6 +84,8 @@ docker compose up -d
 docker compose pull && docker compose up -d
 ```
 
+管理頁每天會向 GitHub 檢查一次有沒有新版本（只讀取 Release 的 `latest.json`，不送出任何資料），有新的次版或主版時在頁面上方提示；左側的「關於」可以手動檢查、關閉自動檢查。容器不會自己更新，請用上面的指令。
+
 ### 從 Karaver 升級
 
 專案改名為 zKaraver，image 搬到 `ghcr.io/zoosewu/zkaraver`，compose 的服務名稱也改成 `zkaraver`。升級時換成新的 `docker-compose.yml`（或把 image 和服務名稱改掉），然後執行：
@@ -98,11 +100,12 @@ Image 放在 `ghcr.io/zoosewu/zkaraver`，支援 `linux/amd64` 和 `linux/arm64`
 
 | 標籤 | 內容 |
 |---|---|
-| `latest` | `main` 分支的最新版 |
-| `1.2.3`、`1.2`、`1` | 發行版（推送 `v1.2.3` 這種 git tag 時產生） |
-| `sha-abc1234` | 特定 commit |
+| `latest` | 最新的正式版 |
+| `1.2.3`、`1.2` | 指定的正式版；`1.2` 會跟著收到 `1.2.x` 的修正 |
+| `edge` | `main` 分支的最新版（開發中，可能不穩定） |
+| `sha-abc1234` | `main` 上的特定 commit |
 
-`slim` 版的標籤都加上 `-slim`：`slim`、`1.2.3-slim`、`1.2-slim`、`1-slim`、`sha-abc1234-slim`。
+`slim` 版的標籤都加上 `-slim`：`slim`、`1.2.3-slim`、`1.2-slim`、`edge-slim`、`sha-abc1234-slim`。
 
 要固定版本時，把 `image` 改成 `ghcr.io/zoosewu/zkaraver:1.2.3`；使用 `.env` 的話，則設定 `ZKARAVER_TAG=1.2.3`。
 
@@ -252,15 +255,21 @@ cd e2e && npx playwright test -c playwright.screenshots.config.ts
 
 1. **測試**：每次 push 和 PR 都會執行 `gofmt`、`go vet`、`go test`、`svelte-check` 和前端建置。
 2. **端對端測試**：建置 image 並用 Playwright 跑 `e2e/`（見「端對端測試」）。
-3. **建置 image**：前兩項都通過後，建置 `latest` 和 `slim` 兩種 image（amd64 和 arm64）。只有推送到 `main` 或推送 `v*` tag 時才會上傳到 GHCR，PR 只建置不上傳。
+3. **建置 image**：前兩項都通過後，建置含升降 key 與 `slim` 兩種 image（amd64 和 arm64）。推送到 `main` 時上傳成 `edge`／`edge-slim`，PR 只建置不上傳。
 
-發行新版本：
+發布流程依 [zoo-release](https://github.com/zoosewu/zoo-release) 的規範：commit 使用慣例式提交（`feat: …`、`fix: …`），在 CI 通過的 `main` 上推 `vX.Y.Z` tag 發布：
 
 ```sh
-git tag v1.0.0 && git push origin v1.0.0
+git switch main && git pull
+git tag v0.1.0 && git push origin v0.1.0
 ```
+
+`.github/workflows/release.yml` 會建置並推送 `latest`、`0.1.0`、`0.1`（以及 `-slim` 版）映像，再建立 GitHub Release：說明依 commit 自動產生，後面接 `.github/release-notes.md`，並附上管理頁檢查更新用的 `latest.json`。只有修正的版本升修補版（`0.1.1`），有新功能升次版（`0.2.0`），管理頁只會提示次版以上的更新。
 
 ## 授權
 
-程式碼以 [GNU AGPL-3.0](LICENSE) 授權。映像內的 ffmpeg、Rubber Band 與各 Go／npm 套件依其各自的授權。
-歌曲、影片與歌詞的著作權屬於原作者，本專案不包含也不散布這些內容。
+本專案以 [AGPL-3.0](LICENSE) 授權。如需以 AGPL-3.0 以外的條款使用（例如閉源的商業產品），可另外取得商業授權，請透過 [GitHub Issues](https://github.com/zoosewu/zkaraver/issues) 聯絡。
+
+映像內的 ffmpeg、Rubber Band 與各 Go／npm 套件依其各自的授權。歌曲、影片與歌詞的著作權屬於原作者，本專案不包含也不散布這些內容。
+
+發 PR 前請先閱讀 [CONTRIBUTING.md](CONTRIBUTING.md) 的貢獻授權。
