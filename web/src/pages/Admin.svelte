@@ -91,21 +91,23 @@
   <AdminLogin onsuccess={ready} />
 {:else}
   <div class="layout" class:has-selection={!!selected}>
+    <!-- Toolbar, then the new-version banner, then the content (zoo-release docs/ui-layout.svg). -->
+    <header class="row toolbar">
+      <h1>{t('admin.title')}</h1>
+      <span class="spacer"></span>
+      <button
+        class="ghost small"
+        onclick={() => setTheme(themeState.current === 'dark' ? 'light' : 'dark')}
+        aria-label={themeState.current === 'dark' ? t('room.themeLight') : t('room.themeDark')}
+        title={themeState.current === 'dark' ? t('room.themeLight') : t('room.themeDark')}
+      >
+        {themeState.current === 'dark' ? '☀' : '🌙'}
+      </button>
+      <button class="ghost small" onclick={logout}>{t('admin.logout')}</button>
+    </header>
     <UpdateBanner />
+
     <aside class="sidebar">
-      <header class="row">
-        <h1>{t('admin.title')}</h1>
-        <span class="spacer"></span>
-        <button
-          class="ghost small"
-          onclick={() => setTheme(themeState.current === 'dark' ? 'light' : 'dark')}
-          aria-label={themeState.current === 'dark' ? t('room.themeLight') : t('room.themeDark')}
-          title={themeState.current === 'dark' ? t('room.themeLight') : t('room.themeDark')}
-        >
-          {themeState.current === 'dark' ? '☀' : '🌙'}
-        </button>
-        <button class="ghost small" onclick={logout}>{t('admin.logout')}</button>
-      </header>
 
       <section class="card lib">
         <div class="row">
@@ -202,7 +204,10 @@
     position: sticky;
     top: 16px;
   }
-  .sidebar h1 {
+  .toolbar {
+    grid-column: 1 / -1;
+  }
+  .toolbar h1 {
     font-size: 1.35rem;
   }
   .spacer {
@@ -243,7 +248,8 @@
     .sidebar {
       position: static;
     }
-    .layout.has-selection .sidebar {
+    .layout.has-selection .sidebar,
+    .layout.has-selection .toolbar {
       display: none;
     }
     .layout:not(.has-selection) .detail {

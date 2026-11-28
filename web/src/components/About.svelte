@@ -67,15 +67,15 @@
   })
 </script>
 
+<!-- Order and buttons follow zoo-release docs/ui-layout.svg: A name, version and
+     "check for updates"; B status; C links; D other projects. -->
 <section class="card about">
+  <h3>{t('about.title')}</h3>
   <div class="row">
-    <h3>{t('about.title')}</h3>
-    <span class="spacer"></span>
-    <button class="small" onclick={checkUpdate} disabled={checking || !s}>{t('update.check')}</button>
-  </div>
-  <div>
     <strong>zKaraver</strong>
     <span class="muted version">{s ? (s.devBuild ? s.current : `v${s.current}`) : ''}</span>
+    <span class="spacer"></span>
+    <button class="small" onclick={checkUpdate} disabled={checking || !s}>{t('update.check')}</button>
   </div>
   <div class="muted small">{t('about.tagline')}</div>
 
@@ -194,7 +194,8 @@
     margin: 0;
     padding: 0;
     display: grid;
-    gap: 8px;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 8px 16px;
   }
   .others a {
     display: flex;

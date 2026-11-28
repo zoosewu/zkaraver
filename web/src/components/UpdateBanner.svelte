@@ -12,13 +12,14 @@
   <section class="banner" aria-live="polite">
     <div class="row">
       <strong class="what">{t('update.available', { version: `v${s.latest}` })}</strong>
-      <span class="spacer"></span>
-      <a class="notes" href={s.releaseUrl} target="_blank" rel="noopener">{t('update.notes')}</a>
-      <button class="small ghost" onclick={skipUpdate}>{t('update.skip')}</button>
-      <button class="small primary" onclick={() => (showCommand = !showCommand)} aria-expanded={showCommand}>
-        {t('update.install')}
-      </button>
-      <button class="small ghost close" onclick={dismissUpdate} aria-label={t('update.later')} title={t('update.later')}>✕</button>
+      <span class="actions">
+        <a class="link-button" href={s.releaseUrl} target="_blank" rel="noopener">{t('update.notes')}</a>
+        <button class="small ghost" onclick={skipUpdate}>{t('update.skip')}</button>
+        <button class="small primary" onclick={() => (showCommand = !showCommand)} aria-expanded={showCommand}>
+          {t('update.install')}
+        </button>
+        <button class="small ghost close" onclick={dismissUpdate} aria-label={t('update.later')} title={t('update.later')}>✕</button>
+      </span>
     </div>
     {#if showCommand}
       <div class="command">
@@ -43,14 +44,29 @@
     flex-wrap: wrap;
     gap: 6px;
   }
-  .notes {
-    margin: 0 6px;
+  /* "Release notes" opens the browser, so it is a link, drawn like the ghost buttons. */
+  .link-button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 4px 10px;
+    border-radius: 10px;
+    font-size: 0.875rem;
+    color: inherit;
+    text-decoration: none;
+  }
+  .link-button:hover {
+    background: var(--surface-2);
   }
   .what {
     margin-right: 8px;
   }
-  .spacer {
-    flex: 1;
+  /* The buttons stay together; on a narrow screen they move under the text. */
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
   }
   .command {
     display: grid;
