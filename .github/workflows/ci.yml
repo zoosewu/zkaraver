@@ -52,7 +52,7 @@ jobs:
       - name: Test song library
         run: e2e/make-media.sh
 
-      - name: Start zKaraver
+      - name: Start Z Karaver
         run: |
           cat > .env <<'EOF'
           PUBLIC_URL=http://localhost:8088

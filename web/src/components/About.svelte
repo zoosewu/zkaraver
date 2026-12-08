@@ -8,12 +8,23 @@
   interface Project {
     name: string
     tagline: string
+    platforms: string
     url: string
     cover: string | null
   }
 
   const PROJECTS_API = 'https://zoosewu.github.io/apex-code/api/v1/projects.json'
   const SELF = 'zkaraver'
+  const ALL_PROJECTS = 'https://zoosewu.github.io/apex-code/'
+  // Names from apex-code docs/API.md; values it doesn't list are skipped.
+  const PLATFORMS: Record<string, string | Record<string, string>> = {
+    windows: 'Windows',
+    macos: 'macOS',
+    linux: 'Linux',
+    browser: { 'zh-TW': '瀏覽器', en: 'Browser' },
+    vscode: 'VS Code',
+    docker: 'Docker',
+  }
   const CACHE_KEY = 'zkaraver.otherProjects'
   const DAY = 86_400_000
 
@@ -22,8 +33,9 @@
   let showCommand = $state(false)
   let projects = $state<Project[]>([])
 
-  type Localized = Record<string, string> | undefined
-  const pick = (v: Localized) => v?.[locale === 'zh-TW' ? 'zh-TW' : 'en'] ?? v?.en ?? ''
+  type Localized = string | Record<string, string> | undefined
+  const pick = (v: Localized) =>
+    typeof v === 'string' ? v : (v?.[locale === 'zh-TW' ? 'zh-TW' : 'en'] ?? v?.en ?? '')
 
   function readCache(): { at: number; raw: unknown } | null {
     try {
@@ -42,6 +54,10 @@
       .map((p) => ({
         name: String(p.name ?? p.id),
         tagline: pick(p.tagline),
+        platforms: (Array.isArray(p.platforms) ? p.platforms : [])
+          .filter((id: unknown) => typeof id === 'string' && PLATFORMS[id])
+          .map((id: string) => pick(PLATFORMS[id]))
+          .join(' · '),
         url: p.links.repo,
         cover: Array.isArray(p.screenshots) && p.screenshots[0] ? pick(p.screenshots[0].src) || null : null,
       }))
@@ -72,7 +88,7 @@
 <section class="card about">
   <h3>{t('about.title')}</h3>
   <div class="row">
-    <strong>zKaraver</strong>
+    <strong>{t('app.name')}</strong>
     <span class="muted version">{s ? (s.devBuild ? s.current : `v${s.current}`) : ''}</span>
     <span class="spacer"></span>
     <button class="small" onclick={checkUpdate} disabled={checking || !s}>{t('update.check')}</button>
@@ -119,7 +135,11 @@
 
   {#if projects.length}
     <div class="others">
-      <h4>{t('about.otherProjects')}</h4>
+      <div class="row">
+        <h4>{t('about.otherProjects')}</h4>
+        <span class="spacer"></span>
+        <a class="small" href={ALL_PROJECTS} target="_blank" rel="noopener">{t('about.allProjects')} →</a>
+      </div>
       <ul>
         {#each projects as p (p.url)}
           <li>
@@ -128,6 +148,7 @@
               <span class="text">
                 <strong>{p.name}</strong>
                 <span class="muted small">{p.tagline}</span>
+                {#if p.platforms}<span class="muted small">{p.platforms}</span>{/if}
               </span>
             </a>
           </li>
@@ -197,10 +218,10 @@
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     gap: 8px 16px;
   }
-  .others a {
+  .others li a {
     display: flex;
     gap: 10px;
-    align-items: center;
+    align-items: flex-start;
     color: inherit;
     text-decoration: none;
   }
@@ -214,8 +235,10 @@
     object-position: left top;
     background: var(--accent-soft);
   }
+  /* The tagline wraps in full; it is never cut off with "…". */
   .text {
     display: grid;
     min-width: 0;
+    overflow-wrap: anywhere;
   }
 </style>

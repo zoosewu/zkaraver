@@ -1,6 +1,6 @@
 // Keys are shared by every locale; add a new file next to this one and register it in i18n.ts.
 export default {
-  'app.name': 'zKaraver',
+  'app.name': 'Z Karaver',
 
   'common.cancel': '取消',
   'common.save': '儲存',
@@ -13,7 +13,7 @@ export default {
   'common.offline': '連線中斷，正在重新連線…',
   'common.unknownArtist': '未知歌手',
 
-  'home.title': '歡迎來到 zKaraver',
+  'home.title': '歡迎來到 Z Karaver',
   'home.enterCode': '輸入房間名稱',
   'home.go': '進入',
   'home.scanHint': '或直接掃描播放畫面上的 QR code',
@@ -261,6 +261,7 @@ export default {
   'about.issues': '回報問題',
   'about.license': '授權 {license}',
   'about.otherProjects': '作者的其他專案',
+  'about.allProjects': '查看全部',
   'common.today': '今天',
   'common.yesterday': '昨天',
 

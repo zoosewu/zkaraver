@@ -1,6 +1,6 @@
-<p align="center"><img src="assets/zkaraver.svg" width="120" alt="zKaraver"></p>
+<p align="center"><img src="assets/zkaraver.svg" width="120" alt="Z Karaver"></p>
 
-<h1 align="center">zKaraver</h1>
+<h1 align="center">Z Karaver</h1>
 
 自架的多房間卡拉 OK 點歌系統。手機掃 QR code 點歌，電視或電腦上開播放頁。
 
@@ -88,7 +88,7 @@ docker compose pull && docker compose up -d
 
 ### 從 Karaver 升級
 
-專案改名為 zKaraver，image 搬到 `ghcr.io/zoosewu/zkaraver`，compose 的服務名稱也改成 `zkaraver`。升級時換成新的 `docker-compose.yml`（或把 image 和服務名稱改掉），然後執行：
+專案改名為 Z Karaver，image 搬到 `ghcr.io/zoosewu/zkaraver`，compose 的服務名稱也改成 `zkaraver`。升級時換成新的 `docker-compose.yml`（或把 image 和服務名稱改掉），然後執行：
 
 ```sh
 docker compose pull && docker compose up -d --remove-orphans

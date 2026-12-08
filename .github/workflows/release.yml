@@ -31,5 +31,5 @@ jobs:
     if: ${{ !cancelled() && needs.images.result != 'failure' }}
     uses: zoosewu/zoo-release/.github/workflows/release.yml@v1
     with:
-      name: zKaraver
+      name: Z Karaver
     secrets: inherit

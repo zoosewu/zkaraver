@@ -91,7 +91,7 @@
   <AdminLogin onsuccess={ready} />
 {:else}
   <div class="layout" class:has-selection={!!selected}>
-    <!-- Toolbar, then the new-version banner, then the content (zoo-release docs/ui-layout.svg). -->
+    <!-- The new-version banner floats at the bottom right (zoo-release docs/ui-layout.svg). -->
     <header class="row toolbar">
       <h1>{t('admin.title')}</h1>
       <span class="spacer"></span>

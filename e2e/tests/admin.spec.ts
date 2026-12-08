@@ -97,9 +97,30 @@ test('admin: seek and speed buttons drive the room', async ({ browser }) => {
 
 test('admin: about, update check, and the new-version banner', async ({ browser }) => {
   const { page, cookie } = await adminPage(browser)
+  // The author's other projects (apex-code API, mocked): this project is left out,
+  // unknown platforms are skipped, and the tagline is shown in full.
+  const longTagline = '一句很長很長的介紹，'.repeat(8)
+  await page.route('https://zoosewu.github.io/apex-code/api/v1/projects.json', (r) =>
+    r.fulfill({
+      json: {
+        apiVersion: '1.0.0',
+        projects: [
+          { id: 'zkaraver', name: 'Z Karaver', tagline: { 'zh-TW': '自己' }, platforms: ['docker'], links: { repo: 'https://x/self' }, screenshots: [] },
+          { id: 'a', name: 'Proj A', tagline: { 'zh-TW': longTagline, en: 'A' }, platforms: ['windows', 'macos', 'toaster', 'browser'], links: { repo: 'https://x/a' }, screenshots: [] },
+        ],
+      },
+    }),
+  )
   await page.goto('/admin')
   const about = page.locator('section.about')
-  await expect(about).toContainText('zKaraver')
+  await expect(about).toContainText('Z Karaver')
+  const others = about.locator('.others')
+  await expect(others.getByRole('link', { name: '查看全部' })).toHaveAttribute('href', 'https://zoosewu.github.io/apex-code/')
+  await expect(others.locator('li')).toHaveCount(1)
+  const card = others.locator('li').first()
+  await expect(card.getByRole('link')).toHaveAttribute('href', 'https://x/a')
+  await expect(card).toContainText('Windows · macOS · 瀏覽器')
+  await expect(card).toContainText(longTagline)
   await expect(about.getByRole('link', { name: '原始碼' })).toHaveAttribute('href', 'https://github.com/zoosewu/zkaraver')
   await expect(about.getByRole('link', { name: '授權 AGPL-3.0' })).toBeVisible()
 
@@ -124,10 +145,18 @@ test('admin: about, update check, and the new-version banner', async ({ browser 
     current: '0.1.0', latest: '0.2.0', available: true, banner: true, devBuild: false, autoCheck: true,
     checking: false, failed: false, releaseUrl: 'https://github.com/zoosewu/zkaraver/releases/tag/v0.2.0',
   }
+  const sidebarY = () => page.evaluate(() => (scrollTo(0, 0), document.querySelector('.sidebar')!.getBoundingClientRect().y))
+  const before = await sidebarY()
   await page.route('**/api/admin/update', (r) => r.fulfill({ json: status }))
   await page.reload()
   const banner = page.locator('section.banner')
   await expect(banner).toContainText('有新版本 v0.2.0')
+  // It floats at the bottom right over the content and moves nothing.
+  expect(await sidebarY()).toBe(before)
+  const box = (await banner.boundingBox())!
+  const vp = page.viewportSize()!
+  expect(Math.round(vp.width - box.x - box.width)).toBe(16)
+  expect(Math.round(vp.height - box.y - box.height)).toBe(16)
   await expect(banner.getByRole('link', { name: '版本說明' })).toHaveAttribute('href', status.releaseUrl)
   await banner.getByRole('button', { name: '更新' }).click()
   await expect(banner).toContainText('docker compose pull && docker compose up -d')

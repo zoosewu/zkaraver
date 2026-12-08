@@ -1,5 +1,6 @@
 <script lang="ts">
-  // New-version banner at the top of the admin page (zoo-release docs/UI.md section 1).
+  // New-version banner floating at the bottom right of the admin page, over the content
+  // without moving it (zoo-release docs/UI.md section 1).
   // Docker installs don't update themselves: "Update" shows the command to run.
   import { t } from '../lib/i18n'
   import { dismissUpdate, skipUpdate, update, UPDATE_COMMAND } from '../lib/update.svelte'
@@ -31,14 +32,20 @@
 {/if}
 
 <style>
+  /* Floats over the content; it takes no space and moves nothing. */
   .banner {
-    grid-column: 1 / -1;
+    position: fixed;
+    right: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    z-index: 70;
+    max-width: calc(100vw - 32px);
     display: grid;
     gap: 8px;
     padding: 10px 12px;
     border: 1px solid var(--accent);
     border-radius: 12px;
-    background: var(--accent-soft);
+    background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
   }
   .row {
     flex-wrap: wrap;

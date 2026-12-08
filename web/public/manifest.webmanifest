@@ -1,6 +1,6 @@
 {
-  "name": "zKaraver",
-  "short_name": "zKaraver",
+  "name": "Z Karaver",
+  "short_name": "Z Karaver",
   "description": "自架的多房間卡拉 OK 點歌系統",
   "start_url": "/",
   "display": "standalone",
