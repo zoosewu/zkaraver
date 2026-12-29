@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { adminCookie, BASE, createRoom, enqueue, newUser, roomState, skipCurrent, songId, uniqueRoom } from './helpers'
 
 async function adminPage(browser: import('@playwright/test').Browser, mobile = false) {
@@ -106,7 +106,12 @@ test('admin: about, update check, and the new-version banner', async ({ browser 
         apiVersion: '1.0.0',
         projects: [
           { id: 'zkaraver', name: 'Z Karaver', tagline: { 'zh-TW': '自己' }, platforms: ['docker'], links: { repo: 'https://x/self' }, screenshots: [] },
-          { id: 'a', name: 'Proj A', tagline: { 'zh-TW': longTagline, en: 'A' }, platforms: ['windows', 'macos', 'toaster', 'browser'], links: { repo: 'https://x/a' }, screenshots: [] },
+          {
+            id: 'a', name: 'Proj A', tagline: { 'zh-TW': longTagline, en: 'A' }, platforms: ['windows', 'macos', 'toaster', 'browser'],
+            links: { repo: 'https://x/a' },
+            thumbnail: { src: { 'zh-TW': 'https://x/a-thumb.jpg?v=1', en: 'https://x/a-thumb.jpg?v=1' }, width: 320, height: 200 },
+            screenshots: [{ src: { 'zh-TW': 'https://x/a-full.png', en: 'https://x/a-full.png' } }],
+          },
         ],
       },
     }),
@@ -121,6 +126,7 @@ test('admin: about, update check, and the new-version banner', async ({ browser 
   await expect(card.getByRole('link')).toHaveAttribute('href', 'https://x/a')
   await expect(card).toContainText('Windows · macOS · 瀏覽器')
   await expect(card).toContainText(longTagline)
+  await expect(card.locator('img')).toHaveAttribute('src', 'https://x/a-thumb.jpg?v=1') // the thumbnail, not the screenshot
   await expect(about.getByRole('link', { name: '原始碼' })).toHaveAttribute('href', 'https://github.com/zoosewu/zkaraver')
   await expect(about.getByRole('link', { name: '授權 AGPL-3.0' })).toBeVisible()
 
@@ -165,4 +171,53 @@ test('admin: about, update check, and the new-version banner', async ({ browser 
   await page.reload()
   await expect(page.locator('section.about')).toContainText('有新版本 v0.2.0') // About still says so
   await expect(banner).toHaveCount(0) // "later" lasts for this browser tab
+})
+
+test('admin: other projects show the cached list first and survive failures', async ({ browser }) => {
+  const API = 'https://zoosewu.github.io/apex-code/api/v1/projects.json'
+  const KEY = 'zkaraver.otherProjects'
+  const project = (name: string) => ({ id: name, name, tagline: { 'zh-TW': name, en: name }, platforms: [], links: { repo: `https://x/${name}` } })
+  const stale = JSON.stringify({ at: Date.now() - 3 * 86_400_000, raw: { projects: [project('Cached One')] } })
+  const cards = (page: Page) => page.locator('section.about .others li')
+
+  // No cache and offline: the section is not shown.
+  {
+    const { page } = await adminPage(browser)
+    let asked = false
+    await page.route(API, (r) => ((asked = true), r.abort()))
+    await page.goto('/admin')
+    await expect(page.locator('section.about')).toBeVisible()
+    await expect.poll(() => asked).toBe(true)
+    await expect(page.locator('section.about .others')).toHaveCount(0)
+  }
+
+  // An old cache while offline: shown as is.
+  {
+    const { page } = await adminPage(browser)
+    await page.addInitScript(([k, v]) => localStorage.getItem(k) ?? localStorage.setItem(k, v), [KEY, stale])
+    await page.route(API, (r) => r.abort())
+    await page.goto('/admin')
+    await expect(cards(page)).toHaveCount(1)
+    await expect(cards(page)).toContainText('Cached One')
+  }
+
+  // A malformed answer keeps the cached list and does not overwrite the cache;
+  // a good one replaces both.
+  {
+    const { page } = await adminPage(browser)
+    await page.addInitScript(([k, v]) => localStorage.getItem(k) ?? localStorage.setItem(k, v), [KEY, stale])
+    let answer: unknown = { apiVersion: '9', items: [] }
+    await page.route(API, (r) => r.fulfill({ json: answer }))
+    await page.goto('/admin')
+    await expect(cards(page)).toContainText('Cached One')
+    await page.waitForTimeout(500)
+    await expect(cards(page)).toContainText('Cached One')
+    expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe(stale)
+
+    answer = { apiVersion: '1.1.0', projects: [project('Fresh One'), project('Fresh Two')] }
+    await page.reload()
+    await expect(cards(page)).toHaveCount(2)
+    await expect(cards(page).first()).toContainText('Fresh One')
+    expect(JSON.parse((await page.evaluate((k) => localStorage.getItem(k), KEY))!).raw.projects).toHaveLength(2)
+  }
 })

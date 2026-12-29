@@ -1,6 +1,8 @@
 <script lang="ts">
   // "About" for the admin page (zoo-release docs/UI.md section 2): version, update
-  // status, links, and the author's other projects from the apex-code API.
+  // status, links, and the author's other projects from the apex-code API. The list
+  // shows the cached copy at once, however old, and refreshes it in the background
+  // after a day (apex-code docs/API.md "快取：先顯示上次的資料").
   import { onMount } from 'svelte'
   import { locale, t } from '../lib/i18n'
   import { checkUpdate, formatTime, REPO, setAutoCheck, update, UPDATE_COMMAND } from '../lib/update.svelte'
@@ -37,19 +39,22 @@
   const pick = (v: Localized) =>
     typeof v === 'string' ? v : (v?.[locale === 'zh-TW' ? 'zh-TW' : 'en'] ?? v?.en ?? '')
 
-  function readCache(): { at: number; raw: unknown } | null {
+  // The API's raw JSON is cached; only a response with a project list replaces it.
+  const isList = (raw: unknown): raw is { projects: unknown[] } =>
+    Array.isArray((raw as { projects?: unknown } | null)?.projects)
+
+  function readCache(): { at: number; raw: { projects: unknown[] } } | null {
     try {
-      return JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null')
+      const cached = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null')
+      return typeof cached?.at === 'number' && isList(cached.raw) ? cached : null
     } catch {
       return null
     }
   }
 
-  // Unknown fields are ignored; anything unreadable hides the section.
-  function toProjects(raw: unknown): Project[] {
-    const list = (raw as { projects?: unknown })?.projects
-    if (!Array.isArray(list)) return []
-    return list
+  // Unknown fields are ignored.
+  function toProjects(raw: { projects: unknown[] }): Project[] {
+    return (raw.projects as any[])
       .filter((p) => p && typeof p.id === 'string' && p.id !== SELF && typeof p.links?.repo === 'string')
       .map((p) => ({
         name: String(p.name ?? p.id),
@@ -59,7 +64,7 @@
           .map((id: string) => pick(PLATFORMS[id]))
           .join(' · '),
         url: p.links.repo,
-        cover: Array.isArray(p.screenshots) && p.screenshots[0] ? pick(p.screenshots[0].src) || null : null,
+        cover: pick(p.thumbnail?.src) || null, // 320×200; the full screenshots are not downloaded
       }))
   }
 
@@ -71,6 +76,7 @@
       const res = await fetch(PROJECTS_API)
       if (!res.ok) return
       const raw = await res.json()
+      if (!isList(raw)) return // malformed: keep the cached list
       projects = toProjects(raw)
       try {
         localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), raw }))
@@ -78,7 +84,7 @@
         /* no cache */
       }
     } catch {
-      /* offline: keep the cached list, or show nothing */
+      /* offline or unreadable: keep the cached list, or show nothing */
     }
   })
 </script>
@@ -144,7 +150,7 @@
         {#each projects as p (p.url)}
           <li>
             <a href={p.url} target="_blank" rel="noopener">
-              {#if p.cover}<img src={p.cover} alt="" loading="lazy" />{:else}<span class="nocover"></span>{/if}
+              {#if p.cover}<img src={p.cover} alt="" width="64" height="40" loading="lazy" />{:else}<span class="nocover"></span>{/if}
               <span class="text">
                 <strong>{p.name}</strong>
                 <span class="muted small">{p.tagline}</span>

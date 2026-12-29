@@ -6,7 +6,7 @@
 - 要顯示「作者的其他專案」時：依 https://github.com/zoosewu/apex-code/blob/main/docs/API.md 讀取 API，不要把清單寫死在本專案
 - 截圖用 `e2e/screenshots/shots.spec.ts` 重新產生，步驟見 README「截圖」
 
-## 發布、更新與授權（zoo-release: v1）
+## 發布、更新與授權（zoo-release: v2）
 
 發布流程、更新機制、相關 UI 與授權依 https://github.com/zoosewu/zoo-release 的規範：
 - commit 使用慣例式提交；推 tag `vX.Y.Z` 發布（docs/RELEASE.md）
