@@ -8,7 +8,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// A database from before qr_size existed gets the column on open, and opening
+// A database from before qr_size and owner_id existed gets the columns on open, and opening
 // it again is harmless.
 func TestOpenAddsColumns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "x.db")
@@ -29,8 +29,9 @@ func TestOpenAddsColumns(t *testing.T) {
 			t.Fatalf("open #%d: %v", i+1, err)
 		}
 		var size int
-		if err := d.QueryRow(`SELECT qr_size FROM rooms WHERE id='ktv'`).Scan(&size); err != nil || size != 40 {
-			t.Fatalf("open #%d: qr_size = %d, %v", i+1, size, err)
+		var owner string
+		if err := d.QueryRow(`SELECT qr_size, owner_id FROM rooms WHERE id='ktv'`).Scan(&size, &owner); err != nil || size != 40 || owner != "" {
+			t.Fatalf("open #%d: qr_size = %d, owner_id = %q, %v", i+1, size, owner, err)
 		}
 		d.Close()
 	}

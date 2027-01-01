@@ -9,13 +9,28 @@ import (
 	"strconv"
 	"time"
 
+	"zkaraver/internal/db"
 	"zkaraver/internal/library"
 	"zkaraver/internal/room"
 )
 
+// allowUserRoomsKey is the setting that lets non-admins create rooms ("1" = yes).
+const allowUserRoomsKey = "allow_user_rooms"
+
+func (s *Server) allowUserRooms() (bool, error) {
+	v, _, err := db.Setting(s.db, allowUserRoomsKey)
+	return v == "1", err
+}
+
 func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
+	allow, err := s.allowUserRooms()
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"publicUrl": s.cfg.PublicURL,
+		"publicUrl":      s.cfg.PublicURL,
+		"allowUserRooms": allow,
 	})
 }
 
@@ -122,7 +137,12 @@ func (s *Server) handleRoomInfo(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"id": rm.ID, "url": s.cfg.PublicURL + "/r/" + rm.ID})
+	userID, _ := s.userID(r)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id":    rm.ID,
+		"url":   s.cfg.PublicURL + "/r/" + rm.ID,
+		"admin": s.isAdmin(r) || rm.IsAdmin(userID),
+	})
 }
 
 func (s *Server) handleQR(w http.ResponseWriter, r *http.Request) {
@@ -197,7 +217,7 @@ func (s *Server) handleRemove(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	userID, admin, ok := s.actor(w, r)
+	userID, admin, ok := s.actor(w, r, rm)
 	if !ok {
 		return
 	}
@@ -218,7 +238,7 @@ func (s *Server) handleSkip(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	userID, admin, ok := s.actor(w, r)
+	userID, admin, ok := s.actor(w, r, rm)
 	if !ok {
 		return
 	}
@@ -241,7 +261,7 @@ func (s *Server) handleControl(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	userID, admin, ok := s.actor(w, r)
+	userID, admin, ok := s.actor(w, r, rm)
 	if !ok {
 		return
 	}
@@ -332,7 +352,54 @@ func (s *Server) handleListRooms(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.rooms.List())
 }
 
+func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		AllowUserRooms *bool `json:"allowUserRooms"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if body.AllowUserRooms == nil {
+		writeErr(w, room.ErrInvalid)
+		return
+	}
+	v := "0"
+	if *body.AllowUserRooms {
+		v = "1"
+	}
+	if err := db.SetSetting(s.db, allowUserRoomsKey, v); err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeOK(w)
+}
+
+// handleUserCreateRoom creates a room for a non-admin, if the admin allows it.
+// That user administers the room from then on (see roomAdmin).
+func (s *Server) handleUserCreateRoom(w http.ResponseWriter, r *http.Request) {
+	userID, ok := s.userID(r)
+	if !ok {
+		writeErr(w, room.ErrUnauthorized)
+		return
+	}
+	allow, err := s.allowUserRooms()
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if !allow {
+		writeErr(w, room.ErrRoomCreation)
+		return
+	}
+	s.createRoom(w, r, userID)
+}
+
 func (s *Server) handleCreateRoom(w http.ResponseWriter, r *http.Request) {
+	s.createRoom(w, r, "")
+}
+
+func (s *Server) createRoom(w http.ResponseWriter, r *http.Request, owner string) {
 	var body struct {
 		Name string `json:"name"`
 	}
@@ -340,7 +407,7 @@ func (s *Server) handleCreateRoom(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	rm, err := s.rooms.Create(body.Name)
+	rm, err := s.rooms.Create(body.Name, owner)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -430,7 +497,13 @@ func (s *Server) userAction(fn func(rm *room.Room, userID string) error) http.Ha
 }
 
 func (s *Server) handleKick(w http.ResponseWriter, r *http.Request) {
-	s.userAction((*room.Room).Kick)(w, r)
+	s.userAction(func(rm *room.Room, userID string) error {
+		// A room owner kicking themselves would lock themselves out for good.
+		if rm.IsAdmin(userID) && !s.isAdmin(r) {
+			return room.ErrForbidden
+		}
+		return rm.Kick(userID)
+	})(w, r)
 }
 
 func (s *Server) handleUnban(w http.ResponseWriter, r *http.Request) {
@@ -553,7 +626,7 @@ func (s *Server) handleRoomHistory(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	userID, admin, ok := s.actor(w, r)
+	userID, admin, ok := s.actor(w, r, rm)
 	if !ok {
 		return
 	}
@@ -577,7 +650,7 @@ func (s *Server) handleReorder(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	userID, admin, ok := s.actor(w, r)
+	userID, admin, ok := s.actor(w, r, rm)
 	if !ok {
 		return
 	}
@@ -605,7 +678,7 @@ func (s *Server) handleReplayAll(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	userID, admin, ok := s.actor(w, r)
+	userID, admin, ok := s.actor(w, r, rm)
 	if !ok {
 		return
 	}
@@ -636,7 +709,7 @@ func (s *Server) handleClearHistory(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	userID, admin, ok := s.actor(w, r)
+	userID, admin, ok := s.actor(w, r, rm)
 	if !ok {
 		return
 	}

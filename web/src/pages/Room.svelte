@@ -43,6 +43,9 @@
   const queuedSongIds = $derived(new Set([room?.current?.songId, ...(room?.queue.map((i) => i.songId) ?? [])]))
   const myCount = $derived(room?.queue.filter((i) => i.userId === userId).length ?? 0)
   const isMyTurn = $derived(!!room?.current && room.current.userId === userId)
+  // Whoever created the room administers it (the server enforces the same rule).
+  const isOwner = $derived(!!me?.owner)
+  const canControl = $derived(isMyTurn || isOwner)
   const currentId = $derived(room?.current?.id ?? null)
 
   onMount(async () => {
@@ -338,12 +341,12 @@
   }
 
   // Moving: in FIFO anyone may move any song; in round-robin only your own songs,
-  // and only among themselves (the server enforces the same rules).
+  // and only among themselves; the room's owner may do it for anyone (the server enforces the same rules).
   function canMoveUp(item: QueueItem, index: number): boolean {
     if (!room) return false
     if (room.settings.mode === 'fifo') return index > 0
-    if (item.userId !== userId) return false
-    return room.queue.filter((q) => q.userId === userId).findIndex((q) => q.id === item.id) > 0
+    if (!isOwner && item.userId !== userId) return false
+    return room.queue.filter((q) => q.userId === item.userId).findIndex((q) => q.id === item.id) > 0
   }
 
   function queueMenu(item: QueueItem, index: number) {
@@ -360,7 +363,7 @@
         run: () => act(() => api('POST', `/api/rooms/${roomId}/queue/${item.id}/move`, { to: 'top' })),
       },
     ]
-    if (item.userId === userId) {
+    if (isOwner || item.userId === userId) {
       actions.push({
         label: `✕ ${t('room.removeSong')}`,
         danger: true,
@@ -391,7 +394,11 @@
   function roomMenu() {
     const available = history.length > 0 && (room?.queue.length ?? 0) === 0
     const theme = themeState.current
+    const manage: SheetAction[] = isOwner
+      ? [{ label: `🛠 ${t('room.manage')}`, hint: t('room.manageHint'), run: () => router.navigate(`/r/${roomId}/manage`) }]
+      : []
     sheet(t('room.settings'), [
+      ...manage,
       {
         label: `🌙 ${t('room.themeDark')}${theme === 'dark' ? ' ✓' : ''}`,
         disabled: theme === 'dark',
@@ -468,7 +475,7 @@
   }
 
   // Vocal / TV QR / volume live behind one button to keep the fixed top short.
-  const moreControls = () => openPlayerControls(() => room, control)
+  const moreControls = () => openPlayerControls(() => room, control, () => isOwner)
 
   // ---- the list area below the fixed top is the only thing that scrolls ----
   let scroller = $state<HTMLElement>()
@@ -624,14 +631,14 @@
           <div class="muted nothing">{t('room.nothingPlaying')}</div>
         {/if}
         <!-- Always shown, so the layout never jumps: pause, restart and "⋯" belong to
-             the singer whose turn it is; anyone may skip. Disabled when not allowed. -->
+             the singer whose turn it is and the room's owner; anyone may skip. Disabled when not allowed. -->
         <div class="transport">
-          <button onclick={togglePause} disabled={!isMyTurn}>
+          <button onclick={togglePause} disabled={!canControl || !room.current}>
             {room.player.paused && room.current ? `▶ ${t('room.play')}` : `⏸ ${t('room.pause')}`}
           </button>
-          <button onclick={restart} disabled={!isMyTurn}>⟲ {t('room.restart')}</button>
+          <button onclick={restart} disabled={!canControl || !room.current}>⟲ {t('room.restart')}</button>
           <button onclick={skip} disabled={!room.current}>⏭ {t('room.skip')}</button>
-          <button class="more" onclick={moreControls} disabled={!isMyTurn} aria-label={t('room.moreControls')}>⋯</button>
+          <button class="more" onclick={moreControls} disabled={!canControl} aria-label={t('room.moreControls')}>⋯</button>
         </div>
       </section>
 

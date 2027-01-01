@@ -18,14 +18,30 @@ export function keyActions(key: number, control: (action: string, value?: number
   ]
 }
 
+const MIN_RATE = 50
+const MAX_RATE = 150
+
+/** Speed in percent, in steps of 5; the pitch stays the same. */
+export const clampRate = (pct: number) => Math.min(MAX_RATE, Math.max(MIN_RATE, pct))
+export const rateLabel = (pct: number) => (pct / 100).toFixed(2)
+
+function rateActions(rate: number, control: Control): SheetAction[] {
+  return [
+    { label: `+ ${t('room.faster')}`, disabled: rate >= MAX_RATE, run: () => control('rate', clampRate(rate + 5)) },
+    { label: `− ${t('room.slower')}`, disabled: rate <= MIN_RATE, run: () => control('rate', clampRate(rate - 5)) },
+    { label: `↺ ${t('room.rateReset')}`, disabled: rate === 100, run: () => control('rate', 100) },
+  ]
+}
+
 type Control = (action: string, value?: number) => unknown
 
 /**
  * The "⋯" playback sheet (phone requester and admin). It stays open and rebuilds
  * from the live room state, so the volume and key can be adjusted repeatedly.
- * Volume belongs to the TV that is playing; vocals and key to the current song.
+ * Volume belongs to the TV that is playing; vocals, key and speed to the current song.
+ * speed: offer speed here (the admin view has its own speed buttons).
  */
-export function openPlayerControls(getRoom: () => RoomState | null, control: Control) {
+export function openPlayerControls(getRoom: () => RoomState | null, control: Control, speed: () => boolean = () => false) {
   sheet(
     t('room.moreControls'),
     () => {
@@ -43,15 +59,20 @@ export function openPlayerControls(getRoom: () => RoomState | null, control: Con
         )
       actions.push({ label: `▦ ${p.showQR ? t('room.qrHide') : t('room.qrShow')}`, run: () => control('qr', p.showQR ? 0 : 1) })
       if (cur && p.keyAvailable) actions.push(...keyActions(p.key, control))
+      if (cur && speed()) actions.push(...rateActions(p.rate, control))
       return actions
     },
     () => {
       const room = getRoom()
       if (!room) return ''
       const volume = room.player.online ? t('room.volumeNow', { n: room.player.volume }) : t('room.noPlayer')
-      if (!room.current || !room.player.keyAvailable) return volume
-      const key = keyLabel(room.player.key)
-      return `${volume} · ${room.player.vocal && room.player.key !== 0 ? `${key} ${t('room.keyVocal')}` : key}`
+      const parts = [volume]
+      if (room.current && room.player.keyAvailable) {
+        const key = keyLabel(room.player.key)
+        parts.push(room.player.vocal && room.player.key !== 0 ? `${key} ${t('room.keyVocal')}` : key)
+      }
+      if (room.current && speed()) parts.push(t('room.rateNow', { n: rateLabel(room.player.rate) }))
+      return parts.join(' · ')
     },
     { keepOpen: true },
   )

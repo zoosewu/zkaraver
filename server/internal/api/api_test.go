@@ -414,6 +414,91 @@ func TestRoomNamesOverHTTP(t *testing.T) {
 	}
 }
 
+func TestUserRoomCreation(t *testing.T) {
+	e := setup(t)
+	adm, u := e.admin(), e.user()
+	allowed := func() bool {
+		var c struct{ AllowUserRooms bool }
+		e.anon().do("GET", "/api/config", nil, 200, &c)
+		return c.AllowUserRooms
+	}
+	body := map[string]string{"name": "mine"}
+
+	// Off by default; only the admin can turn it on.
+	if allowed() {
+		t.Fatal("user rooms allowed by default")
+	}
+	if got := u.do("POST", "/api/rooms", body, 403, nil); !strings.Contains(got, "room_creation_disabled") {
+		t.Fatalf("error = %s", got)
+	}
+	u.do("PUT", "/api/admin/settings", map[string]bool{"allowUserRooms": true}, 401, nil)
+	adm.do("PUT", "/api/admin/settings", map[string]any{}, 400, nil)
+	adm.do("PUT", "/api/admin/settings", map[string]bool{"allowUserRooms": true}, 204, nil)
+	if !allowed() {
+		t.Fatal("setting was not kept")
+	}
+
+	e.anon().do("POST", "/api/rooms", body, 401, nil)
+	var r struct{ ID string }
+	u.do("POST", "/api/rooms", body, 201, &r)
+	u.do("POST", "/api/rooms", map[string]string{"name": "MINE"}, 409, nil)
+	u.do("POST", "/api/rooms", map[string]string{"name": "客廳"}, 400, nil)
+
+	// Turning it off stops new rooms but keeps existing ones, and never limits the admin.
+	adm.do("PUT", "/api/admin/settings", map[string]bool{"allowUserRooms": false}, 204, nil)
+	u.do("POST", "/api/rooms", map[string]string{"name": "another"}, 403, nil)
+	u.do("GET", "/api/rooms/"+r.ID, nil, 200, nil)
+	e.newRoom(adm)
+}
+
+func TestRoomOwnerAdministersOwnRoom(t *testing.T) {
+	e := setup(t)
+	adm, owner, guest := e.admin(), e.user(), e.user()
+	adm.do("PUT", "/api/admin/settings", map[string]bool{"allowUserRooms": true}, 204, nil)
+	other := e.newRoom(adm)
+	owner.do("POST", "/api/rooms", map[string]string{"name": "mine"}, 201, nil)
+	// Existing rooms keep their owner when creating is turned off again.
+	adm.do("PUT", "/api/admin/settings", map[string]bool{"allowUserRooms": false}, 204, nil)
+
+	const base, manage = "/api/rooms/mine", "/api/admin/rooms/mine"
+	isAdmin := func(c *client, id string) bool {
+		var info struct{ Admin bool }
+		c.do("GET", "/api/rooms/"+id, nil, 200, &info)
+		return info.Admin
+	}
+	if !isAdmin(owner, "mine") || isAdmin(owner, other) || isAdmin(guest, "mine") || isAdmin(e.anon(), "mine") || !isAdmin(adm, "mine") {
+		t.Fatal("wrong room admin")
+	}
+
+	owner.do("POST", base+"/join", map[string]string{"nickname": "Owner"}, 204, nil)
+	guest.do("POST", base+"/join", map[string]string{"nickname": "Guest"}, 204, nil)
+	guest.do("POST", base+"/queue", map[string]int64{"songId": e.songID("one")}, 204, nil)
+	guest.do("POST", base+"/queue", map[string]int64{"songId": e.songID("two")}, 204, nil)
+
+	// Full control of their own room, including the speed of someone else's song.
+	owner.do("POST", base+"/control", map[string]any{"action": "rate", "value": 120}, 204, nil)
+	owner.do("PUT", manage, room.Settings{Mode: "rr", QRSize: 40}, 204, nil)
+	owner.do("POST", manage+"/clear", nil, 204, nil)
+	owner.do("GET", manage+"/history", nil, 200, nil)
+	owner.do("POST", manage+"/kick", map[string]string{"userId": owner.userID}, 403, nil)
+	owner.do("POST", manage+"/kick", map[string]string{"userId": guest.userID}, 204, nil)
+	owner.do("POST", manage+"/unban", map[string]string{"userId": guest.userID}, 204, nil)
+
+	// Nobody else's room, and nothing site-wide.
+	owner.do("POST", "/api/rooms/"+other+"/control", map[string]any{"action": "rate", "value": 120}, 403, nil)
+	owner.do("DELETE", "/api/admin/rooms/"+other, nil, 401, nil)
+	owner.do("GET", "/api/admin/rooms", nil, 401, nil)
+	owner.do("POST", "/api/admin/library/scan", nil, 401, nil)
+	guest.do("PUT", manage, room.Settings{Mode: "fifo", QRSize: 40}, 401, nil)
+	guest.do("DELETE", manage, nil, 401, nil)
+
+	// The site admin can take a room away by kicking its owner.
+	adm.do("POST", manage+"/kick", map[string]string{"userId": owner.userID}, 204, nil)
+	owner.do("DELETE", manage, nil, 401, nil)
+	adm.do("POST", manage+"/unban", map[string]string{"userId": owner.userID}, 204, nil)
+	owner.do("DELETE", manage, nil, 204, nil)
+}
+
 func TestQueueManagementOverHTTP(t *testing.T) {
 	e := setup(t)
 	adm := e.admin()

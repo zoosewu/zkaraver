@@ -31,6 +31,8 @@ export interface Member {
   nickname: string
   online: boolean
   banned?: boolean
+  /** created the room and administers it */
+  owner?: boolean
 }
 
 export interface RoomState {
@@ -96,6 +98,13 @@ export interface HistoryEntry {
   startedAt: number
   /** still in the library, so it can be queued again */
   present: boolean
+}
+
+/** GET /api/config */
+export interface AppConfig {
+  publicUrl: string
+  /** non-admins may create rooms from the home page */
+  allowUserRooms: boolean
 }
 
 export interface ScanResult {

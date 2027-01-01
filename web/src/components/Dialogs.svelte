@@ -63,6 +63,7 @@
     z-index: 90;
     background: rgba(0, 0, 0, 0.55);
     display: grid;
+    grid-template-rows: minmax(0, 1fr);
     align-items: end;
     justify-items: center;
     padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
@@ -74,11 +75,13 @@
   }
   .panel {
     width: min(100%, 420px);
+    max-height: 100%;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 16px;
     padding: 16px;
     display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
     gap: 14px;
     box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
   }
@@ -107,9 +110,11 @@
     font-size: 0.85rem;
     overflow-wrap: anywhere;
   }
+  /* A long list scrolls under the title, which shows the current values. */
   .actions {
     display: grid;
     gap: 6px;
+    overflow-y: auto;
   }
   .action {
     min-height: 48px;

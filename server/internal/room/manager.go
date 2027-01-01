@@ -104,21 +104,22 @@ func roomKey(id string) string { return strings.ToLower(id) }
 func NewManager(d *sql.DB, songs SongSource) (*Manager, error) {
 	m := &Manager{db: d, songs: songs, keys: noKeys{}, rooms: map[string]*Room{}}
 
-	rows, err := d.Query(`SELECT id, queue_mode, max_per_user, idle_clear_minutes, show_qr, qr_size FROM rooms`)
+	rows, err := d.Query(`SELECT id, queue_mode, max_per_user, idle_clear_minutes, show_qr, qr_size, owner_id FROM rooms`)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
-		var id string
+		var id, owner string
 		var s Settings
 		var showQR bool
-		if err := rows.Scan(&id, &s.Mode, &s.MaxPerUser, &s.IdleClearMinutes, &showQR, &s.QRSize); err != nil {
+		if err := rows.Scan(&id, &s.Mode, &s.MaxPerUser, &s.IdleClearMinutes, &showQR, &s.QRSize, &owner); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		s.Name = id
 		r := newRoom(m, id, s)
 		r.showQR = showQR
+		r.owner = owner
 		m.rooms[roomKey(id)] = r
 	}
 	rows.Close()
@@ -229,7 +230,8 @@ func (m *Manager) List() []Summary {
 }
 
 // Create makes a room whose name is also its id and URL. Names cannot change later.
-func (m *Manager) Create(name string) (*Room, error) {
+// owner is the user who will administer it ("" = only the site admin).
+func (m *Manager) Create(name, owner string) (*Room, error) {
 	id := strings.TrimSpace(name)
 	if !roomIDPattern.MatchString(id) {
 		return nil, ErrNameInvalid
@@ -240,11 +242,12 @@ func (m *Manager) Create(name string) (*Room, error) {
 		return nil, ErrRoomExists
 	}
 	s := Settings{Name: id, Mode: ModeFIFO, QRSize: DefaultQRSize}
-	if _, err := m.db.Exec(`INSERT INTO rooms(id, name, queue_mode, created_at) VALUES(?,?,?,?)`, id, id, s.Mode, now()); err != nil {
+	if _, err := m.db.Exec(`INSERT INTO rooms(id, name, queue_mode, created_at, owner_id) VALUES(?,?,?,?,?)`, id, id, s.Mode, now(), owner); err != nil {
 		log.Printf("create room: %v", err)
 		return nil, ErrInternal
 	}
 	r := newRoom(m, id, s)
+	r.owner = owner
 	m.rooms[roomKey(id)] = r
 	return r, nil
 }

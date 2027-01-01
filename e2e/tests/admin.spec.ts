@@ -21,6 +21,89 @@ test('admin: room names follow the rules', async ({ browser }) => {
   await expect(page.locator('.admin-room .name')).toContainText(name)
 })
 
+test('admin decides whether users can create rooms', async ({ browser }) => {
+  const { page, cookie } = await adminPage(browser)
+  const allowed = async () => (await (await fetch(`${BASE}/api/config`)).json()).allowUserRooms
+  const guest = await (await browser.newContext({ viewport: { width: 360, height: 720 } })).newPage()
+  const create = guest.getByRole('button', { name: '建立' })
+  try {
+    // Off by default: the home page only enters rooms.
+    await guest.goto('/')
+    await expect(guest.getByRole('button', { name: '進入' })).toBeVisible()
+    await expect(create).toHaveCount(0)
+
+    await page.goto('/admin')
+    const box = page.getByRole('checkbox', { name: '允許一般使用者建立房間' })
+    await expect(box).not.toBeChecked()
+    await box.check()
+    await expect.poll(allowed).toBe(true)
+    await page.reload()
+    await expect(box).toBeChecked()
+
+    // On: a guest creates a room and lands in it.
+    await guest.reload()
+    await expect(create).toBeDisabled()
+    expect(await guest.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+    const name = uniqueRoom('Guest')
+    await guest.locator('form input').fill(name)
+    await create.click()
+    await expect(guest).toHaveURL(`${BASE}/r/${name}`)
+    await expect(guest.getByText('你的暱稱')).toBeVisible()
+
+    // The creator is the room's owner: controls a guest's song, including its speed.
+    await guest.locator('form input').fill('Owner')
+    await guest.getByRole('button', { name: '加入' }).click()
+    const u = await newUser(name, 'Singer')
+    await enqueue(name, u, await songId('倔強'))
+    await expect(guest.locator('.now-text')).toContainText('倔強')
+    const tv = await (await browser.newContext()).newPage()
+    await tv.goto(`/r/${name}/player`)
+    await expect.poll(async () => (await roomState(name, u)).player.online).toBe(true)
+    await guest.setViewportSize({ width: 360, height: 600 }) // the longest sheet on a small phone
+    await guest.locator('.transport .more').click()
+    await guest.locator('.panel .action', { hasText: '加快' }).click()
+    const speed = guest.locator('.panel .sub')
+    await expect(speed).toContainText('速度 1.05×')
+    await expect(speed).toBeInViewport({ ratio: 1 }) // stays visible while the list scrolls
+    expect((await roomState(name, u)).player.rate).toBe(105)
+    await guest.locator('.panel .cancel').click()
+
+    // And manages it on its own page, without access to other rooms.
+    await guest.getByRole('button', { name: '房間設定' }).click()
+    await guest.locator('.panel .action', { hasText: '管理房間' }).click()
+    await expect(guest).toHaveURL(`${BASE}/r/${name}/manage`)
+    await expect(guest.locator('.admin-room .rate')).toHaveText('1.05×')
+    await guest.locator('.admin-room .tabs button', { hasText: '成員' }).click()
+    const members = guest.locator('.admin-room .body li')
+    await expect(members.filter({ hasText: 'Owner' })).toContainText('房主')
+    await expect(members.getByRole('button', { name: '踢出' })).toHaveCount(1) // not themselves
+    expect(await guest.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+    await guest.locator('.admin-room .back').click()
+    await expect(guest).toHaveURL(`${BASE}/r/${name}`)
+
+    // Someone else is sent back to the room page.
+    const stranger = await (await browser.newContext()).newPage()
+    await stranger.goto(`/r/${name}/manage`)
+    await expect(stranger).toHaveURL(`${BASE}/r/${name}`)
+
+    // Turned off while the home page is open: refused, and the button goes away.
+    await guest.goto('/')
+    await expect(create).toBeVisible()
+    await box.uncheck()
+    await expect.poll(allowed).toBe(false)
+    await guest.locator('form input').fill(uniqueRoom('Guest'))
+    await create.click()
+    await expect(guest.getByText('管理員目前不開放建立房間')).toBeVisible()
+    await expect(create).toHaveCount(0)
+  } finally {
+    await fetch(`${BASE}/api/admin/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ allowUserRooms: false }),
+    })
+  }
+})
+
 test('admin on a phone: fixed controls, tabs, history loads as you scroll', async ({ browser }) => {
   test.setTimeout(120_000)
   const { page, cookie } = await adminPage(browser, true)

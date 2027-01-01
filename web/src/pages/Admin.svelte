@@ -9,13 +9,14 @@
   import { storage } from '../lib/storage'
   import { toast } from '../lib/toast.svelte'
   import { setTheme, themeState } from '../lib/theme.svelte'
-  import type { RoomSummary, ScanResult } from '../lib/types'
+  import type { AppConfig, RoomSummary, ScanResult } from '../lib/types'
   import { loadUpdate } from '../lib/update.svelte'
 
   let phase = $state<'checking' | 'login' | 'ready'>('checking')
   let rooms = $state<RoomSummary[]>([])
   let selected = $state<string | null>(storage.get('zkaraver.adminRoom'))
   let newName = $state('')
+  let allowUserRooms = $state(false)
   let library = $state<{ scanning: boolean; last: ScanResult | null; songs: number } | null>(null)
 
   onMount(async () => {
@@ -35,10 +36,13 @@
 
   async function refresh() {
     try {
-      ;[rooms, library] = await Promise.all([
+      let config: AppConfig
+      ;[rooms, library, config] = await Promise.all([
         api<RoomSummary[]>('GET', '/api/admin/rooms'),
         api<typeof library>('GET', '/api/admin/library'),
+        api<AppConfig>('GET', '/api/config'),
       ])
+      allowUserRooms = config.allowUserRooms
       loadUpdate()
       if (selected && !rooms.some((r) => r.id === selected)) select(null)
     } catch (e) {
@@ -67,6 +71,16 @@
       select(r.id)
     } catch (err) {
       toast(errorText(errorCode(err)), 'error')
+    }
+  }
+
+  async function setAllowUserRooms(allow: boolean) {
+    allowUserRooms = allow
+    try {
+      await api('PUT', '/api/admin/settings', { allowUserRooms: allow })
+    } catch (e) {
+      allowUserRooms = !allow
+      toast(errorText(errorCode(e)), 'error')
     }
   }
 
@@ -148,6 +162,10 @@
           />
           <button class="primary" type="submit" disabled={!newName.trim()}>{t('admin.create')}</button>
         </form>
+        <label class="check">
+          <input type="checkbox" checked={allowUserRooms} onchange={(e) => setAllowUserRooms(e.currentTarget.checked)} />
+          {t('admin.allowUserRooms')}
+        </label>
         {#if rooms.length === 0}
           <p class="muted">{t('admin.noRooms')}</p>
         {:else}

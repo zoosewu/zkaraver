@@ -63,6 +63,9 @@ const (
 type Room struct {
 	m  *Manager
 	ID string
+	// owner is the user who created the room and administers it; "" = nobody but
+	// the site admin. Never changes.
+	owner string
 
 	mu       sync.Mutex
 	settings Settings
@@ -105,6 +108,18 @@ func newRoom(m *Manager, id string, s Settings) *Room {
 		lastActivity: time.Now(),
 		clients:      map[*Client]struct{}{},
 	}
+}
+
+// IsAdmin reports whether the user administers this room: they created it and the
+// site admin has not kicked them out of it.
+func (r *Room) IsAdmin(userID string) bool {
+	if userID == "" || userID != r.owner {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	mem, ok := r.members[userID]
+	return !ok || !mem.Banned
 }
 
 func now() int64 { return time.Now().UnixMilli() }
@@ -795,7 +810,7 @@ func (r *Room) Kick(userID string) error {
 		r.advanceLocked()
 	}
 	for c := range r.clients {
-		if c.Kind == KindMember && c.UserID == userID {
+		if c.UserID == userID { // also the admin page of a kicked room owner
 			c.pushAndClose(message("kicked"))
 			delete(r.clients, c)
 		}
@@ -878,6 +893,7 @@ type memberView struct {
 	Nickname string `json:"nickname"`
 	Online   bool   `json:"online"`
 	Banned   bool   `json:"banned,omitempty"`
+	Owner    bool   `json:"owner,omitempty"` // created the room and administers it
 }
 
 type playerView struct {
@@ -975,7 +991,7 @@ func (r *Room) viewLocked(admin bool) stateView {
 		if mem.Banned && !admin {
 			continue
 		}
-		s.Members = append(s.Members, memberView{UserID: mem.UserID, Nickname: mem.Nickname, Online: online[mem.UserID], Banned: mem.Banned})
+		s.Members = append(s.Members, memberView{UserID: mem.UserID, Nickname: mem.Nickname, Online: online[mem.UserID], Banned: mem.Banned, Owner: mem.UserID == r.owner})
 	}
 	slices.SortFunc(s.Members, func(a, b memberView) int { return strings.Compare(a.Nickname, b.Nickname) })
 	if admin {

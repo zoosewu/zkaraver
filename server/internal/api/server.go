@@ -66,6 +66,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /media/{id}/original", s.handleOriginal)
 	mux.HandleFunc("GET /media/{id}/key/{semis}", s.handleKeyTrack)
 
+	mux.HandleFunc("POST /api/rooms", s.handleUserCreateRoom)
 	mux.HandleFunc("GET /api/rooms/{id}", s.handleRoomInfo)
 	mux.HandleFunc("GET /api/rooms/{id}/qr.png", s.handleQR)
 	mux.HandleFunc("GET /api/rooms/{id}/ws", s.handleMemberWS)
@@ -84,24 +85,25 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/tv/ws", s.handleTVWS)
 	mux.HandleFunc("POST /api/rooms/{id}/tv/pair", s.handleMemberPair)
-	mux.HandleFunc("POST /api/admin/rooms/{id}/tv/pair", s.admin(s.handleAdminPair))
+	mux.HandleFunc("POST /api/admin/rooms/{id}/tv/pair", s.roomAdmin(s.handleAdminPair))
 	mux.HandleFunc("GET /api/rooms/{id}/player/ws", s.handlePlayerWS)
 	mux.HandleFunc("POST /api/rooms/{id}/player/ended", s.handlePlayerEnded)
 
 	mux.HandleFunc("POST /api/admin/login", s.handleLogin)
 	mux.HandleFunc("POST /api/admin/logout", s.handleLogout)
 	mux.HandleFunc("GET /api/admin/me", s.handleMe)
+	mux.HandleFunc("PUT /api/admin/settings", s.admin(s.handleSettings))
 	mux.HandleFunc("GET /api/admin/rooms", s.admin(s.handleListRooms))
 	mux.HandleFunc("POST /api/admin/rooms", s.admin(s.handleCreateRoom))
-	mux.HandleFunc("PUT /api/admin/rooms/{id}", s.admin(s.handleUpdateRoom))
-	mux.HandleFunc("DELETE /api/admin/rooms/{id}", s.admin(s.handleDeleteRoom))
-	mux.HandleFunc("GET /api/admin/rooms/{id}/ws", s.admin(s.handleAdminWS))
-	mux.HandleFunc("GET /api/admin/rooms/{id}/history", s.admin(s.handleHistory))
-	mux.HandleFunc("POST /api/admin/rooms/{id}/move", s.admin(s.handleMove))
-	mux.HandleFunc("POST /api/admin/rooms/{id}/kick", s.admin(s.handleKick))
-	mux.HandleFunc("POST /api/admin/rooms/{id}/unban", s.admin(s.handleUnban))
-	mux.HandleFunc("POST /api/admin/rooms/{id}/clear", s.admin(s.handleClear))
-	mux.HandleFunc("POST /api/admin/rooms/{id}/players/kick", s.admin(s.handleKickPlayer))
+	mux.HandleFunc("PUT /api/admin/rooms/{id}", s.roomAdmin(s.handleUpdateRoom))
+	mux.HandleFunc("DELETE /api/admin/rooms/{id}", s.roomAdmin(s.handleDeleteRoom))
+	mux.HandleFunc("GET /api/admin/rooms/{id}/ws", s.roomAdmin(s.handleAdminWS))
+	mux.HandleFunc("GET /api/admin/rooms/{id}/history", s.roomAdmin(s.handleHistory))
+	mux.HandleFunc("POST /api/admin/rooms/{id}/move", s.roomAdmin(s.handleMove))
+	mux.HandleFunc("POST /api/admin/rooms/{id}/kick", s.roomAdmin(s.handleKick))
+	mux.HandleFunc("POST /api/admin/rooms/{id}/unban", s.roomAdmin(s.handleUnban))
+	mux.HandleFunc("POST /api/admin/rooms/{id}/clear", s.roomAdmin(s.handleClear))
+	mux.HandleFunc("POST /api/admin/rooms/{id}/players/kick", s.roomAdmin(s.handleKickPlayer))
 	mux.HandleFunc("GET /api/admin/library", s.admin(s.handleLibraryStatus))
 	mux.HandleFunc("POST /api/admin/library/scan", s.admin(s.handleScan))
 	mux.HandleFunc("GET /api/admin/update", s.admin(s.handleUpdateStatus))
@@ -152,6 +154,20 @@ func (s *Server) admin(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// roomAdmin allows the site admin and the user who created this room.
+func (s *Server) roomAdmin(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.isAdmin(r) {
+			rm, ok := s.rooms.Get(r.PathValue("id"))
+			if userID, _ := s.userID(r); !ok || !rm.IsAdmin(userID) {
+				writeErr(w, room.ErrUnauthorized)
+				return
+			}
+		}
+		h(w, r)
+	}
+}
+
 func (s *Server) room(w http.ResponseWriter, r *http.Request) (*room.Room, bool) {
 	rm, ok := s.rooms.Get(r.PathValue("id"))
 	if !ok {
@@ -160,10 +176,10 @@ func (s *Server) room(w http.ResponseWriter, r *http.Request) (*room.Room, bool)
 	return rm, ok
 }
 
-// actor identifies who is acting: an admin, a user, or neither (401).
-func (s *Server) actor(w http.ResponseWriter, r *http.Request) (userID string, admin bool, ok bool) {
-	admin = s.isAdmin(r)
+// actor identifies who is acting in a room: one of its admins, a user, or neither (401).
+func (s *Server) actor(w http.ResponseWriter, r *http.Request, rm *room.Room) (userID string, admin bool, ok bool) {
 	userID, _ = s.userID(r)
+	admin = s.isAdmin(r) || rm.IsAdmin(userID)
 	if !admin && userID == "" {
 		writeErr(w, room.ErrUnauthorized)
 		return "", false, false

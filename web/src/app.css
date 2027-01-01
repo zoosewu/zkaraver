@@ -146,6 +146,22 @@ label.field {
   color: var(--muted);
 }
 
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+label.check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 .card {
   background: var(--surface);
   border: 1px solid var(--border);

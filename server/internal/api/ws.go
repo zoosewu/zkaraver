@@ -51,7 +51,11 @@ func clientAddr(r *http.Request) string {
 
 func (s *Server) handleAdminWS(w http.ResponseWriter, r *http.Request) {
 	if rm, ok := s.room(w, r); ok {
-		s.serveWS(w, r, rm, room.NewClient(room.KindAdmin, ""))
+		userID := "" // the site admin
+		if !s.isAdmin(r) {
+			userID, _ = s.userID(r) // the room's owner; kicking them ends this connection
+		}
+		s.serveWS(w, r, rm, room.NewClient(room.KindAdmin, userID))
 	}
 }
 

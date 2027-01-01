@@ -45,7 +45,8 @@ CREATE TABLE IF NOT EXISTS rooms (
 	show_qr            INTEGER NOT NULL DEFAULT 1,
 	qr_size            INTEGER NOT NULL DEFAULT 40,
 	volume             INTEGER NOT NULL DEFAULT 100,
-	created_at         INTEGER NOT NULL
+	created_at         INTEGER NOT NULL,
+	owner_id           TEXT NOT NULL DEFAULT '' -- user who created it; '' = the site admin
 );
 -- Room ids are their names and match case-insensitively.
 CREATE UNIQUE INDEX IF NOT EXISTS rooms_id_nocase ON rooms(id COLLATE NOCASE);
@@ -114,6 +115,7 @@ func Open(path string) (*sql.DB, error) {
 	// Columns added after a table first shipped (CREATE TABLE IF NOT EXISTS skips them).
 	for _, c := range []struct{ table, column, ddl string }{
 		{"rooms", "qr_size", `ALTER TABLE rooms ADD COLUMN qr_size INTEGER NOT NULL DEFAULT 40`},
+		{"rooms", "owner_id", `ALTER TABLE rooms ADD COLUMN owner_id TEXT NOT NULL DEFAULT ''`},
 	} {
 		if err := addColumn(d, c.table, c.column, c.ddl); err != nil {
 			d.Close()

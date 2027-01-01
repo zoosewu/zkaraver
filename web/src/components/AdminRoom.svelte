@@ -2,14 +2,20 @@
   import Marquee from './Marquee.svelte'
   import PairTV from './PairTV.svelte'
   import { ask, askTwice, sheet } from '../lib/dialog.svelte'
-  import { api, errorCode } from '../lib/api'
+  import { api, errorCode, userToken } from '../lib/api'
   import { errorText, t } from '../lib/i18n'
   import { toast } from '../lib/toast.svelte'
-  import { keyLabel, openPlayerControls } from '../lib/controls'
+  import { clampRate, keyLabel, openPlayerControls, rateLabel } from '../lib/controls'
   import { connectRoom } from '../lib/ws'
   import type { HistoryEntry, RoomSettings, RoomState } from '../lib/types'
 
-  let { roomId, onclose, onchange }: { roomId: string; onclose: () => void; onchange: () => void } = $props()
+  // byOwner: opened by the user who created the room, on its own page (not in /admin).
+  let {
+    roomId,
+    onclose,
+    onchange,
+    byOwner = false,
+  }: { roomId: string; onclose: () => void; onchange?: () => void; byOwner?: boolean } = $props()
 
   type Tab = 'queue' | 'players' | 'members' | 'history' | 'settings'
   let tab = $state<Tab>('queue')
@@ -22,7 +28,7 @@
   const dirty = $derived(!!form && !!room && JSON.stringify(form) !== JSON.stringify(room.settings))
 
   $effect(() =>
-    connectRoom(`/api/admin/rooms/${roomId}/ws`, {
+    connectRoom(`/api/admin/rooms/${roomId}/ws?token=${encodeURIComponent(userToken())}`, {
       onState: (s) => {
         room = s
         form ??= { ...s.settings }
@@ -46,7 +52,7 @@
 
   // Speed in percent, 50–150 in steps of 5; the pitch stays the same.
   const rate = $derived(room?.player.rate ?? 100)
-  const setRate = (pct: number) => control('rate', Math.min(150, Math.max(50, pct)))
+  const setRate = (pct: number) => control('rate', clampRate(pct))
 
   // ---- now playing: same rules as the phone page (destructive actions ask first) ----
   async function togglePause() {
@@ -165,13 +171,13 @@
     if (!form) return
     if (await act(() => api('PUT', base, form))) {
       toast(t('common.saved'))
-      onchange()
+      onchange?.()
     }
   }
   async function deleteRoom() {
     if (!room || !(await askTwice(t('admin.deleteConfirm', { name: room.settings.name }), t('admin.deleteConfirm2')))) return
     if (await act(() => api('DELETE', base))) {
-      onchange()
+      onchange?.()
       onclose()
     }
   }
@@ -185,7 +191,7 @@
     <!-- Sticky top: which room, what is playing, the controls and the tabs. -->
     <div class="top">
       <header class="row">
-        <button class="ghost small back" onclick={onclose} aria-label={t('admin.rooms')}>←</button>
+        <button class="ghost small back" class:always={byOwner} onclick={onclose} aria-label={byOwner ? t('admin.openRoom') : t('admin.rooms')}>←</button>
         <h2 class="name"><Marquee text={room.settings.name} /></h2>
         <span class="badge" class:ok={room.player.online}>
           {room.player.online ? t('admin.playerOnline') : t('admin.playerOffline')}
@@ -221,7 +227,7 @@
             <button onclick={() => control('seek', -3)} aria-label={t('admin.seekBack')}>⏪ 3s</button>
             <button onclick={() => setRate(rate - 5)} disabled={rate <= 50} aria-label={t('admin.slower')}>−</button>
             <button class="rate" class:changed={rate !== 100} onclick={() => setRate(100)} title={t('admin.rateReset')}>
-              {(rate / 100).toFixed(2)}×
+              {rateLabel(rate)}×
             </button>
             <button onclick={() => setRate(rate + 5)} disabled={rate >= 150} aria-label={t('admin.faster')}>+</button>
             <button onclick={() => control('seek', 3)} aria-label={t('admin.seekForward')}>3s ⏩</button>
@@ -312,12 +318,15 @@
             {#each room.members as m (m.userId)}
               <li>
                 <span class="ellipsis grow">{m.nickname}</span>
+                {#if m.owner}<span class="badge">{t('admin.owner')}</span>{/if}
                 {#if m.banned}
                   <span class="badge accent">{t('admin.banned')}</span>
                   <button class="small" onclick={() => unban(m.userId)}>{t('admin.unban')}</button>
                 {:else}
                   {#if m.online}<span class="badge ok">{t('admin.online')}</span>{/if}
-                  <button class="small danger" onclick={() => kick(m.userId, m.nickname)}>{t('admin.kick')}</button>
+                  {#if !(byOwner && m.owner)}
+                    <button class="small danger" onclick={() => kick(m.userId, m.nickname)}>{t('admin.kick')}</button>
+                  {/if}
                 {/if}
               </li>
             {/each}
@@ -418,7 +427,7 @@
     min-width: 0;
     font-size: 1.2rem;
   }
-  .back {
+  .back:not(.always) {
     display: none;
   }
   .now {
@@ -572,7 +581,7 @@
     margin: 2px 0 0;
   }
   @media (max-width: 800px) {
-    .back {
+    .back:not(.always) {
       display: inline-flex;
     }
   }

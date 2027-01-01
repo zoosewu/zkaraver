@@ -5,6 +5,7 @@
   import Home from './pages/Home.svelte'
   import Room from './pages/Room.svelte'
   import Player from './pages/Player.svelte'
+  import Manage from './pages/Manage.svelte'
   import Admin from './pages/Admin.svelte'
   import Tv from './pages/Tv.svelte'
 
@@ -15,6 +16,8 @@
   {#key route.id}<Room roomId={route.id} />{/key}
 {:else if route.name === 'player'}
   {#key route.id}<Player roomId={route.id} />{/key}
+{:else if route.name === 'manage'}
+  {#key route.id}<Manage roomId={route.id} />{/key}
 {:else if route.name === 'admin'}
   <Admin />
 {:else if route.name === 'tv'}

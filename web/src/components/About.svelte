@@ -126,7 +126,7 @@
         <code>{UPDATE_COMMAND}</code>
       </div>
     {/if}
-    <label class="auto small">
+    <label class="check">
       <input type="checkbox" checked={s.autoCheck} onchange={(e) => setAutoCheck(e.currentTarget.checked)} />
       {t('update.auto')}
     </label>
@@ -192,19 +192,6 @@
   code {
     user-select: all;
     overflow-wrap: anywhere;
-  }
-  .auto {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .auto input {
-    width: 18px;
-    height: 18px;
-    min-height: 0;
-    padding: 0;
-    margin: 0;
-    accent-color: var(--accent);
   }
   .others {
     display: grid;

@@ -39,7 +39,7 @@ func setup(t *testing.T) (*sql.DB, *Manager) {
 
 func newTestRoom(t *testing.T, m *Manager, mode string) *Room {
 	t.Helper()
-	r, err := m.Create("test")
+	r, err := m.Create("test", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -414,18 +414,18 @@ func (s dbSongs) Lookup(id int64) (title, artist string, hasOriginal, ok bool) {
 func TestRoomNames(t *testing.T) {
 	d, m := setup(t)
 	for _, bad := range []string{"", "客廳", "living room", "a/b", "x?", "%41", strings.Repeat("a", 33)} {
-		if _, err := m.Create(bad); !errors.Is(err, ErrNameInvalid) {
+		if _, err := m.Create(bad, ""); !errors.Is(err, ErrNameInvalid) {
 			t.Errorf("Create(%q) = %v, want ErrNameInvalid", bad, err)
 		}
 	}
-	r, err := m.Create("Living-Room_2")
+	r, err := m.Create("Living-Room_2", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if r.ID != "Living-Room_2" || r.settings.Name != "Living-Room_2" {
 		t.Fatalf("id/name = %q/%q", r.ID, r.settings.Name)
 	}
-	if _, err := m.Create("living-room_2"); !errors.Is(err, ErrRoomExists) {
+	if _, err := m.Create("living-room_2", ""); !errors.Is(err, ErrRoomExists) {
 		t.Fatalf("case-insensitive duplicate: %v", err)
 	}
 	if got, ok := m.Get("LIVING-ROOM_2"); !ok || got != r {

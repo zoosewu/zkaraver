@@ -13,6 +13,7 @@ var (
 	ErrSongNotFound     = &Error{404, "song_not_found"}
 	ErrUnauthorized     = &Error{401, "unauthorized"}
 	ErrForbidden        = &Error{403, "forbidden"}
+	ErrRoomCreation     = &Error{403, "room_creation_disabled"}
 	ErrNotMember        = &Error{403, "not_member"}
 	ErrBanned           = &Error{403, "banned"}
 	ErrInvalid          = &Error{400, "invalid"}
